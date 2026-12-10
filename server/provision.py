@@ -24,7 +24,7 @@ with transaction.atomic():
         raise RuntimeError("Existing account is not the DigitalReceipts service account.")
     user.set_unusable_password()
     user.save()
-    permissions = ["add_document","view_document","delete_document","view_tag","add_tag","view_paperlesstask"]
+    permissions = ["add_document","view_document","delete_document","view_tag","add_tag","view_paperlesstask","view_uisettings"]
     user.user_permissions.add(*Permission.objects.filter(content_type__app_label="documents",codename__in=permissions))
     marker,_=Tag.objects.get_or_create(owner=user,name="Scanpost Inbox", defaults={"is_inbox_tag":False})
     token,_=Token.objects.get_or_create(user=user)

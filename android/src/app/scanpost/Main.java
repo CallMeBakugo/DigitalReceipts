@@ -17,7 +17,9 @@ import org.json.*;
 public final class Main extends Activity {
     static final int INK=0xff193b34, PAPER=0xfff8f7f1, GREEN=0xff205846, MUTED=0xff52665c;
     private LinearLayout body, pageList, outbox;
-    private TextView count;
+    private TextView count, serverLabel, accountLabel;
+    private long nextIdentityCheck;
+    private String checkingIdentity = "", identityStatus = "";
     private EditText title,tags;
     private Button send;
     private boolean busy;
@@ -37,9 +39,10 @@ public final class Main extends Activity {
     private final Runnable receipts=new Runnable(){public void run(){
         File[] ready=Scans.queue(Main.this).listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
         if(ready!=null&&ready.length>0)Delivery.check(Main.this);
+        refreshIdentity();
         handler.postDelayed(this,15000);
     }};
-    @Override protected void onStart(){super.onStart();handler.post(receipts);}
+    @Override protected void onStart(){super.onStart();nextIdentityCheck = 0;handler.post(receipts);}
     @Override protected void onStop(){handler.removeCallbacks(receipts);super.onStop();}
     @Override public void onDestroy(){unregisterReceiver(updates);super.onDestroy();}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -77,7 +80,13 @@ public final class Main extends Activity {
         brand.setMaxLines(1);
         brand.setAutoSizeTextTypeUniformWithConfiguration(14,30,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         head.addView(brand,new LinearLayout.LayoutParams(0,dp(54),1));
-        head.addView(button("Connection",false,v->connection()),new LinearLayout.LayoutParams(-2,dp(44)));
+        serverLabel = label("", 15, INK);
+        body.addView(serverLabel);
+        accountLabel = label("", 15, MUTED);
+        body.addView(accountLabel);
+        gap(body, 8);
+        buttons(body, button("Connection", false, v -> connection()),
+            button("History", false, v -> startActivity(new Intent(this, HistoryActivity.class))));
         gap(body,20);TextView heading=label("New scan",22,INK);body.addView(heading);gap(body,8);
         buttons(body,button("Scan a page",true,v->camera()),button("Add images",false,v->pick()));
         gap(body,15);count=label("",14,MUTED);body.addView(count);pageList=column();body.addView(pageList);
@@ -109,14 +118,77 @@ public final class Main extends Activity {
                     button("Clear copy",false,v->new AlertDialog.Builder(this).setMessage("Permanently remove this queued PDF from this phone?").setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{try{Scans.remove(dir);refreshOutbox();}catch(Exception e){toast(e);}}).show()));}
             }catch(Exception ignored){}}
         }
-        String last=getSharedPreferences("delivery",0).getString("last","");if(!last.isEmpty())outbox.addView(label(last,14,MUTED));
+
     }
+    private void showIdentity(SharedPreferences prefs) {
+        String base = Access.base(this);
+        String server = base.replaceFirst("^https://", "");
+        String name = prefs.getString("serverTitle", "");
+        serverLabel.setText(base.isEmpty() ? "No server configured" :
+            "Server · " + (name.isEmpty() ? server : name + " (" + server + ")"));
+        String username = prefs.getString("username", "");
+        String account = username.isEmpty() ? "" : "Account · " + username;
+        String separator = account.isEmpty() ? "" : " · ";
+        accountLabel.setText(account + (identityStatus.isEmpty() ? "" : separator + identityStatus));
+        accountLabel.setVisibility(base.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void refreshIdentity() {
+        SharedPreferences prefs = getSharedPreferences("connection", 0);
+        String pairing = prefs.getString("iv", "");
+        if (pairing.isEmpty()) { showIdentity(prefs); return; }
+        android.net.ConnectivityManager net = getSystemService(android.net.ConnectivityManager.class);
+        if (net.getActiveNetwork() == null) {
+            identityStatus = "Offline";
+            nextIdentityCheck = 0;
+            showIdentity(prefs);
+            return;
+        }
+        if (checkingIdentity.equals(pairing) || SystemClock.elapsedRealtime() < nextIdentityCheck) return;
+        checkingIdentity = pairing;
+        identityStatus = prefs.contains("username") ? "" : "Checking account…";
+        showIdentity(prefs);
+        new Thread(() -> {
+            String username = null, serverTitle = "", message = "Server unavailable";
+            boolean rejected = false;
+            try {
+                java.net.HttpURLConnection request = new Access(this).open("ui_settings/", "GET");
+                try {
+                    int status = request.getResponseCode();
+                    if (status == 401 || status == 403) {
+                        rejected = true;
+                        message = status == 401 ? "Token rejected" : "Account details permission required";
+                    } else {
+                        JSONObject data = new JSONObject(Access.response(request));
+                        String verified = data.getJSONObject("user").getString("username");
+                        if (verified.trim().isEmpty()) throw new IOException("Missing account");
+                        JSONObject settings = data.optJSONObject("settings");
+                        if (settings != null && !settings.isNull("app_title")) serverTitle = settings.getString("app_title");
+                        username = verified;
+                        message = "";
+                    }
+                } finally { request.disconnect(); }
+            } catch (Exception ignored) { /* Retain the last verified name for an unreachable server. */ }
+            final String user = username, title = serverTitle, status = message;
+            final boolean clear = rejected;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !pairing.equals(prefs.getString("iv", ""))) return;
+                checkingIdentity = "";
+                if (user != null) prefs.edit().putString("username", user).putString("serverTitle", title).apply();
+                else if (clear) prefs.edit().remove("username").remove("serverTitle").apply();
+                identityStatus = status;
+                nextIdentityCheck = SystemClock.elapsedRealtime() + (user == null ? 30000 : 600000);
+                showIdentity(prefs);
+            });
+        }).start();
+    }
+
     private void connection(){
         LinearLayout box=column();box.setPadding(dp(20),dp(12),dp(20),0);
         box.addView(label("Paperless server",14,MUTED));EditText url=input("https://paperless.example.com",Access.base(this));url.setInputType(17);box.addView(url);
         gap(box,12);box.addView(label("DigitalReceipts API token",14,MUTED));EditText token=input("Paste token","");token.setInputType(129);box.addView(token);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Connection").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
-        dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{try{Access.save(this,url.getText().toString(),token.getText().toString());dialog.dismiss();Delivery.kick(this);}catch(Exception e){toast(e);}}));dialog.show();
+        dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{try{Access.save(this,url.getText().toString(),token.getText().toString());dialog.dismiss();nextIdentityCheck=0;refreshIdentity();Delivery.kick(this);}catch(Exception e){toast(e);}}));dialog.show();
     }
     private void camera(){
         if(busy)return;

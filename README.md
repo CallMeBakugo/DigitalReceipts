@@ -18,7 +18,7 @@ Install the [server integration](#server-installation) first if you run the arch
 
 ## File lifetime
 
-- Queuing atomically transfers the draft into a private PDF outbox and removes DigitalReceipts's page images. After a matching Paperless consumption task succeeds, DigitalReceipts removes the queued PDF on its next check. Failure or a missing receipt keeps the PDF available for review. The last delivery label contains a title, without page images.
+- Queuing atomically transfers the draft into a private PDF outbox and removes DigitalReceipts's page images. After a matching Paperless consumption task succeeds, DigitalReceipts removes the queued PDF on its next check. Failure or a missing receipt keeps the PDF available for review. Open **History** to see the title, confirmation time and server for deliveries confirmed on this phone. Clear one entry or the entire list locally. On upgrade from 1.1, the last saved delivery title is carried forward. The main screen shows the configured server and the Paperless username verified with its token. The last verified username is available offline.
 - Paperless applies the dedicated routing tag and runs its ordinary OCR pipeline. The Nextcloud cron worker accepts only the configured owner, routing tag, and DigitalReceipts-generated original filename. Multi-version documents are held for review.
 - The exporter requires extracted text and a distinct Paperless archive, verifies its published checksum and size, saves it through Nextcloud Files, then reads it back and checks SHA-256. It records the Nextcloud file ID and rechecks the source revision before deleting the single Paperless document and purging that exact trash ID. A mismatch or missing archive leaves the source available. A completely blank or illegible scan can need review in Paperless.
 - Nextcloud keeps one PDF and a database search index. Paperless retains normal task history and its own service data. Existing documents, backups, and other users’ files are outside the mobile workflow. A device must reconnect to finish its local cleanup.
@@ -34,6 +34,8 @@ Copy `nextcloud/scanpost` into Nextcloud’s `custom_apps` directory. On the Doc
 docker exec -u www-data nextcloud-app php occ app:enable scanpost
 python3 server/provision.py NEXTCLOUD_USER https://paperless.example.com
 ```
+
+Existing dedicated accounts need the Paperless **UI settings → View** permission to display the username.
 
 The helper uses the `paperless` and `nextcloud-app` container names. It creates the non-admin service user and routing tag, stores its token as a sensitive Nextcloud app setting, and starts with source cleanup disabled. Run the DigitalReceipts cron job with an image-only disposable scan. After verifying the archived PDF through Nextcloud, enable cleanup.
 

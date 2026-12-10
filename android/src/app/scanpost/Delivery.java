@@ -21,10 +21,6 @@ public final class Delivery extends JobService {
         WORK.execute(()->{try{runQueue(app);}finally{checking.set(false);}});
     }
     static void kick(Context c){schedule(c);check(c);}
-    private static void clearDelivered(File dir)throws IOException{
-        java.nio.file.Files.deleteIfExists(new File(dir,"scan.pdf").toPath());
-        Scans.remove(dir);
-    }
     public boolean onStartJob(JobParameters p){WORK.execute(()->jobFinished(p,runQueue(this)));return true;}
     public boolean onStopJob(JobParameters p){return true;}
     static void signal(Context c){c.sendBroadcast(new Intent("app.scanpost.UPDATE").setPackage(c.getPackageName()));}
@@ -36,7 +32,7 @@ public final class Delivery extends JobService {
             try{if(!file.exists()&&!new File(dir,"scan.pdf").exists()){Scans.remove(dir);continue;}
                 JSONObject s=Scans.read(file);if(s.optBoolean("held"))continue;
                 try{
-                    if(s.optBoolean("delivered")){clearDelivered(dir);continue;}
+                    if(s.optBoolean("delivered")){History.finishDelivery(c,dir,s);continue;}
                     if(!s.getString("server").equals(Access.base(c)))throw new IOException("Reconnect to the original server.");
                     Access a=new Access(c);String filename="scanpost-"+s.getString("id")+".pdf";
                     if(s.has("attempt")){
@@ -48,8 +44,9 @@ public final class Delivery extends JobService {
                             if(!filename.equals(t.optJSONObject("input_data")==null?"":t.getJSONObject("input_data").optString("filename")))continue;
                             String status=t.getString("status");
                             if(status.equals("success")){
-                                s.put("delivered",true);Scans.write(file,s);
-                                clearDelivered(dir);c.getSharedPreferences("delivery",0).edit().putString("last","Delivered to Paperless · "+s.getString("title")).apply();break;
+                                s.put("delivered",true);
+                                History.finishDelivery(c,dir,s);
+                                break;
                             }
                             s.put("task",t.getString("task_id"));
                             if(status.equals("failure")||status.equals("revoked")){
@@ -66,7 +63,7 @@ public final class Delivery extends JobService {
                         s.put("attempt",System.currentTimeMillis()).put("message","Waiting for the server receipt.");Scans.write(file,s);
                         s.put("task",a.upload(new File(dir,"scan.pdf"),s,tags));s.put("message","Paperless is processing the PDF.");
                     }
-                }catch(Exception e){s.put("message",e.getMessage()==null?"Connection unavailable.":e.getMessage());}
+                }catch(Exception e){if(s.optBoolean("delivered")){pending=true;continue;}s.put("message",e.getMessage()==null?"Connection unavailable.":e.getMessage());}
                 if(!s.optBoolean("delivered")){Scans.write(file,s);pending|=!s.optBoolean("held");}
             }catch(Exception e){pending=true;}
         }

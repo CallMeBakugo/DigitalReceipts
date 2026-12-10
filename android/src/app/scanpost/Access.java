@@ -33,7 +33,7 @@ final class Access {
         if(!base(c).isEmpty()&&!base(c).equals(base)&&Scans.queue(c).list().length!=0)throw new IOException("Finish pending uploads before changing servers.");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
         if(!c.getSharedPreferences("connection",0).edit().putString("base",base)
-          .putString("iv",Base64.encodeToString(cipher.getIV(),2)).putString("secret",Base64.encodeToString(cipher.doFinal(token.trim().getBytes("UTF-8")),2)).commit())
+          .remove("username").remove("serverTitle").putString("iv",Base64.encodeToString(cipher.getIV(),2)).putString("secret",Base64.encodeToString(cipher.doFinal(token.trim().getBytes("UTF-8")),2)).commit())
             throw new IOException("Could not save the connection.");
     }
     private final String base,token;

@@ -2,7 +2,7 @@
 
 # DigitalReceipts
 
-DigitalReceipts is a native Android scanner for a Paperless-ngx OCR server and a Nextcloud archive. The camera writes into the app’s private storage. Selected images are imported in picker order. Each image becomes one PDF page. Capture in the app when you want the only lasting file to be the OCR PDF on Nextcloud. Previously saved gallery images remain under your control.
+DigitalReceipts is a native Android scanner for a Paperless-ngx OCR server and a Nextcloud archive. The camera writes into the app’s private storage. After taking a photo or choosing images, drag the crop edges or corners around each receipt and tap **Add page**. The crop starts at the full image. DigitalReceipts reads the selection from the original before resizing it for the PDF. Selected images are imported in picker order. Each image becomes one PDF page. Capture in the app when you want the only lasting file to be the OCR PDF on Nextcloud. Previously saved gallery images remain under your control.
 
 ## From camera to searchable PDF
 

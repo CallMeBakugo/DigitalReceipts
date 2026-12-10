@@ -12,21 +12,45 @@ final class Scans {
     static File draft(Context c){File d=new File(c.getFilesDir(),"pages"); d.mkdirs();return d;}
     static File queue(Context c){File d=new File(c.getFilesDir(),"outbox");d.mkdirs();return d;}
     static File[] pages(Context c){File[] pages=draft(c).listFiles((d,n)->n.endsWith(".jpg"));if(pages==null)return new File[0];Arrays.sort(pages);return pages;}
-    static void page(Context c,ImageDecoder.Source src)throws Exception {
+    static int nextPage(Context c) {
         File[] old=pages(c);
-        if(old.length>=24)throw new IOException("A scan holds up to 24 pages.");
-        int index=old.length==0?1:Integer.parseInt(old[old.length-1].getName().substring(0,6))+1;
+        return old.length==0?1:Integer.parseInt(old[old.length-1].getName().substring(0,6))+1;
+    }
+    static File pageFile(Context c, int index) {
+        return new File(draft(c),String.format(Locale.ROOT,"%06d.jpg",index));
+    }
+    static void page(Context c, ImageDecoder.Source src, RectF crop, int index) throws Exception {
+        if (pageFile(c,index).exists()) return;
+        if (pages(c).length >= 24) throw new IOException("A scan holds up to 24 pages.");
         Bitmap bitmap=ImageDecoder.decodeBitmap(src,(decoder,info,s)->{
-            int w=info.getSize().getWidth(),h=info.getSize().getHeight(); double scale=Math.min(1,2600.0/Math.max(w,h));
+            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+            double longEdge = Math.max(w * (double)crop.width(), h * (double)crop.height());
+            double scale = Math.min(1, 2600 / longEdge);
+            // Some codecs allocate a full intermediate raster even for a small crop.
+            double pixelBudget = Math.max(2600L * 2600, Math.min(24000000, Runtime.getRuntime().maxMemory() / 16));
+            scale = Math.min(scale, Math.sqrt(pixelBudget / ((double)w * h)));
+            int width = Math.max(1, (int)Math.round(w * scale));
+            int height = Math.max(1, (int)Math.round(h * scale));
+            int left = Math.min(width - 1, Math.max(0, Math.round(crop.left * width)));
+            int top = Math.min(height - 1, Math.max(0, Math.round(crop.top * height)));
+            int right = Math.min(width, Math.max(left + 1, Math.round(crop.right * width)));
+            int bottom = Math.min(height, Math.max(top + 1, Math.round(crop.bottom * height)));
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            decoder.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));
+            decoder.setTargetSize(width, height);
+            decoder.setCrop(new Rect(left, top, right, bottom));
         });
-        File pending=new File(draft(c),"page.tmp");
-        try(FileOutputStream out=new FileOutputStream(pending)){
-            if(!bitmap.compress(Bitmap.CompressFormat.JPEG,89,out))throw new IOException("Could not save page");
-            out.getFD().sync();
-        } finally {bitmap.recycle();}
-        Files.move(pending.toPath(),new File(draft(c),String.format(Locale.ROOT,"%06d.jpg",index)).toPath(),StandardCopyOption.ATOMIC_MOVE);
+        File pending = new File(draft(c), "page.tmp");
+        try {
+            try (FileOutputStream out = new FileOutputStream(pending)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 89, out))
+                    throw new IOException("Could not save page");
+                out.getFD().sync();
+            }
+            Files.move(pending.toPath(), pageFile(c, index).toPath(), StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            bitmap.recycle();
+            Files.deleteIfExists(pending.toPath());
+        }
     }
     static void write(File f,JSONObject json)throws Exception {
         AtomicFile a=new AtomicFile(f);FileOutputStream out=a.startWrite();

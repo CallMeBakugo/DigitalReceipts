@@ -131,11 +131,31 @@ public final class Main extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==10){revokeUriPermission(Capture.URI,Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);}
-        if(result!=RESULT_OK){if(request==10)Capture.file(this).delete();return;}
-        task(()->{if(request==10){File f=Capture.file(this);Scans.page(this,ImageDecoder.createSource(f));java.nio.file.Files.deleteIfExists(f.toPath());}
-            else if(request==11&&data!=null){if(data.getClipData()!=null){for(int j=0;j<data.getClipData().getItemCount();j++)add(data.getClipData().getItemAt(j).getUri());}else if(data.getData()!=null)add(data.getData());}});
+        if (request == 12 || request == 13) {
+            if (request == 12) Capture.file(this).delete();
+            refreshPages();
+            return;
+        }
+        if (result != RESULT_OK) { if (request == 10) Capture.file(this).delete(); return; }
+        ArrayList<Uri> images = new ArrayList<>();
+        if (request == 10) images.add(Capture.URI);
+        else if (request == 11 && data != null) {
+            ClipData items = data.getClipData();
+            if (items != null) {
+                for (int i = 0; i < items.getItemCount(); i++) images.add(items.getItemAt(i).getUri());
+            } else if (data.getData() != null) images.add(data.getData());
+        }
+        if (images.isEmpty()) return;
+        if (Scans.pages(this).length + images.size() > 24) {
+            if (request == 10) Capture.file(this).delete();
+            toast(new IOException("A scan holds up to 24 pages. Select fewer images."));
+            return;
+        }
+        Intent editor = new Intent(this, CropActivity.class);
+        editor.putParcelableArrayListExtra(CropActivity.IMAGES, images);
+        editor.putExtra(CropActivity.FIRST_PAGE, Scans.nextPage(this));
+        startActivityForResult(editor, request == 10 ? 12 : 13);
     }
-    private void add(Uri uri)throws Exception{Scans.page(this,ImageDecoder.createSource(getContentResolver(),uri));}
     private void submit(){
         if(busy)return;if(Access.base(this).isEmpty()){connection();return;}
         String text=title.getText().toString().trim(),labels=tags.getText().toString().trim();

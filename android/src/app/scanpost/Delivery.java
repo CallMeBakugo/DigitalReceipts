@@ -21,7 +21,12 @@ public final class Delivery extends JobService {
         WORK.execute(()->{try{runQueue(app);}finally{checking.set(false);}});
     }
     static void kick(Context c){schedule(c);check(c);}
-    public boolean onStartJob(JobParameters p){WORK.execute(()->jobFinished(p,runQueue(this)));return true;}
+    public boolean onStartJob(JobParameters p){WORK.execute(()->{
+        // A persisted job can start the process before Main opens.
+        boolean retryCleanup=false;
+        try{Scans.cleanStaging(this);}catch(IOException e){retryCleanup=true;}
+        jobFinished(p,runQueue(this)||retryCleanup);
+    });return true;}
     public boolean onStopJob(JobParameters p){return true;}
     static void signal(Context c){c.sendBroadcast(new Intent("app.scanpost.UPDATE").setPackage(c.getPackageName()));}
     static boolean runQueue(Context c){
@@ -76,6 +81,7 @@ public final class Delivery extends JobService {
     }
     static void retry(Context c,File dir){WORK.execute(()->{
         try{File f=new File(dir,"state.json");JSONObject s=Scans.read(f);
+            if(!s.optBoolean("held"))return;
             // Rechecking identity must not turn a receipt lookup into a second upload.
             if(!s.optBoolean("identityHold")){s.remove("attempt");s.remove("task");}
             s.remove("identityHold");s.remove("held");Scans.write(f,s);kick(c);}

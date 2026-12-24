@@ -175,6 +175,9 @@ public final class Main extends Activity {
                         message = "";
                     }
                 } finally { request.disconnect(); }
+            } catch (JSONException e) {
+                rejected = true;
+                message = "Missing account details";
             } catch (Exception ignored) { /* Retain the last verified name for an unreachable server. */ }
             final long userId = id;
             final String user = username, title = serverTitle, status = message;

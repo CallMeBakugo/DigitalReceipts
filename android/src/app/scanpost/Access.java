@@ -33,15 +33,31 @@ final class Access {
         if(!base(c).isEmpty()&&!base(c).equals(base)&&Scans.queue(c).list().length!=0)throw new IOException("Finish pending uploads before changing servers.");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
         if(!c.getSharedPreferences("connection",0).edit().putString("base",base)
-          .remove("username").remove("serverTitle").putString("iv",Base64.encodeToString(cipher.getIV(),2)).putString("secret",Base64.encodeToString(cipher.doFinal(token.trim().getBytes("UTF-8")),2)).commit())
+          .remove("userId").remove("username").remove("serverTitle").putString("iv",Base64.encodeToString(cipher.getIV(),2)).putString("secret",Base64.encodeToString(cipher.doFinal(token.trim().getBytes("UTF-8")),2)).commit())
             throw new IOException("Could not save the connection.");
     }
     private final String base,token;
     Access(Context c)throws Exception{
-        base=base(c);if(base.isEmpty())throw new IOException("Connect to Paperless first.");
-        SharedPreferences p=c.getSharedPreferences("connection",0);
-        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(p.getString("iv",""),2)));
-        token=new String(cipher.doFinal(Base64.decode(p.getString("secret",""),2)),"UTF-8");
+        // Read the server and encrypted credential from the same pairing.
+        Map<String,?> p=c.getSharedPreferences("connection",0).getAll();
+        base=(String)p.get("base");if(base==null||base.isEmpty())throw new IOException("Connect to Paperless first.");
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode((String)p.get("iv"),2)));
+        token=new String(cipher.doFinal(Base64.decode((String)p.get("secret"),2)),"UTF-8");
+    }
+    static long userId(Object value){
+        return value instanceof Integer || value instanceof Long ? ((Number)value).longValue() : 0;
+    }
+    boolean matches(JSONObject state)throws Exception{
+        long expected=userId(state.opt("userId"));
+        if(expected<=0||!base.equals(state.opt("server")))return false;
+        HttpURLConnection c=open("ui_settings/","GET");
+        try{
+            int status=c.getResponseCode();
+            if(status==401||status==403)return false;
+            JSONObject user=new JSONObject(response(c)).optJSONObject("user");
+            return user!=null&&userId(user.opt("id"))==expected;
+        }catch(JSONException e){return false;}
+        finally{c.disconnect();}
     }
     HttpURLConnection open(String path,String method)throws Exception{
         HttpURLConnection conn=(HttpURLConnection)new URL(base+"/api/"+path).openConnection();
@@ -57,18 +73,29 @@ final class Access {
     JSONObject get(String path)throws Exception{
         HttpURLConnection c=open(path,"GET");try{return new JSONObject(response(c));}finally{c.disconnect();}
     }
-    int tag(String name,boolean create)throws Exception{
-        String path="tags/?page_size=100&name__iexact="+URLEncoder.encode(name,"UTF-8");
+    List<Integer> tags(String names)throws Exception{
+        Map<String,Integer> visible=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for(int page=1;;page++){
-            JSONObject list=get(path+"&page="+page);JSONArray rows=list.getJSONArray("results");
-            for(int i=0;i<rows.length();i++){JSONObject t=rows.getJSONObject(i);if(t.getString("name").equalsIgnoreCase(name))return t.getInt("id");}
+            JSONObject list=get("tags/?page_size=100&page="+page);JSONArray rows=list.getJSONArray("results");
+            for(int i=0;i<rows.length();i++){
+                JSONObject t=rows.getJSONObject(i);
+                visible.putIfAbsent(t.getString("name"),t.getInt("id"));
+            }
             if(list.isNull("next"))break;
         }
-        if(!create)throw new IOException("The routing tag \"Scanpost Inbox\" is missing. Check the paired account.");
+        if(!visible.containsKey(MARKER))throw new IOException("The routing tag \"Scanpost Inbox\" is missing. Check the paired account.");
+        Set<Integer> ids=new LinkedHashSet<>();ids.add(visible.get(MARKER));
+        for(String name:names.split(",")){
+            name=name.trim();if(name.isEmpty())continue;
+            if(!visible.containsKey(name))visible.put(name,createTag(name));
+            ids.add(visible.get(name));
+        }
+        return new ArrayList<>(ids);
+    }
+    private int createTag(String name)throws Exception{
         HttpURLConnection c=open("tags/","POST");
         try{c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
             try(OutputStream o=c.getOutputStream()){o.write(new JSONObject().put("name",name).toString().getBytes("UTF-8"));}
-            if(c.getResponseCode()==400)return tag(name,false);
             return new JSONObject(response(c)).getInt("id");
         }finally{c.disconnect();}
     }

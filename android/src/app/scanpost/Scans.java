@@ -6,6 +6,7 @@ import android.util.AtomicFile;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
 import org.json.*;
 
 final class Scans {
@@ -62,19 +63,33 @@ final class Scans {
         Files.deleteIfExists(f.toPath());
     }
     static void clearDraft(Context c)throws IOException{remove(draft(c));Files.deleteIfExists(Capture.file(c).toPath());}
-    static void enqueue(Context c,String title,String tags)throws Exception {
+    private static final ReentrantLock staging=new ReentrantLock();
+    static void cleanStaging(Context c)throws IOException{
+        if(!staging.tryLock())return;
+        try{
+            File[] stale=queue(c).listFiles(f->f.isDirectory()&&f.getName().matches("\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"));
+            if(stale==null)throw new IOException("Cannot read local queue");
+            for(File dir:stale)remove(dir);
+        }finally{staging.unlock();}
+    }
+    static void enqueue(Context c,String title,String tags,String server,long userId)throws Exception {
+        if(server.isEmpty()||userId<=0)throw new IOException("Verify the connection first.");
+        if(!staging.tryLock())throw new IOException("A scan is already being queued.");
+        try{writeDraft(c,title,tags,server,userId);}finally{staging.unlock();}
+    }
+    private static void writeDraft(Context c,String title,String tags,String server,long userId)throws Exception {
         File[] pages=pages(c);if(pages.length==0)throw new IOException("Add a page first.");
         String id=c.getSharedPreferences("draft",0).getString("id",null);
         if(id==null){id=UUID.randomUUID().toString();if(!c.getSharedPreferences("draft",0).edit().putString("id",id).commit())throw new IOException("Could not save draft");}
         File ready=new File(queue(c),id), temp=new File(queue(c),"."+id);
-        if(!ready.exists()){
+        if(!ready.exists())try{
             temp.mkdirs(); File pdf=new File(temp,"scan.pdf");
             PdfPages.write(pages,pdf);
-            if(pdf.length()>64L*1024*1024){remove(temp);throw new IOException("This PDF exceeds 64 MiB. Use fewer pages.");}
-            JSONObject state=new JSONObject().put("title",title).put("tags",tags).put("id",id).put("server",Access.base(c));
+            if(pdf.length()>64L*1024*1024)throw new IOException("This PDF exceeds 64 MiB. Use fewer pages.");
+            JSONObject state=new JSONObject().put("title",title).put("tags",tags).put("id",id).put("server",server).put("userId",userId);
             write(new File(temp,"state.json"),state);
             Files.move(temp.toPath(),ready.toPath(),StandardCopyOption.ATOMIC_MOVE);
-        }
+        }finally{remove(temp);}
         finishDraft(c);
     }
     static void finishDraft(Context c)throws IOException{clearDraft(c);c.getSharedPreferences("draft",0).edit().clear().commit();}

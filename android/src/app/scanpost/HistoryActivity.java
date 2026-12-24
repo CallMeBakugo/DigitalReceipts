@@ -98,13 +98,13 @@ public final class HistoryActivity extends Activity {
     }
 
     private void confirm(ArrayList<History.Entry> selected, boolean all) {
-        new AlertDialog.Builder(this).setTitle(all ? "Clear delivery history?" : "Clear this history entry?")
+        Main.showSecure(new AlertDialog.Builder(this).setTitle(all ? "Clear delivery history?" : "Clear this history entry?")
             .setMessage(all ? "Remove these entries from this phone’s history?" : selected.get(0).title)
             .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> disk.execute(() -> {
                 try { History.clear(selected); }
                 catch (Exception e) { runOnUiThread(() -> Toast.makeText(this, "Could not clear history", Toast.LENGTH_LONG).show()); }
                 runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) reload(); });
-            })).show();
+            })).create());
     }
 
     private void reload() {

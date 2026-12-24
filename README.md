@@ -6,7 +6,7 @@ DigitalReceipts is a native Android scanner for a Paperless-ngx OCR server and a
 
 ## From camera to searchable PDF
 
-Install the [server integration](#server-installation) first if you run the archive. A phone user needs the Paperless HTTPS address, a dedicated account token and access to the destination Nextcloud account. DigitalReceipts queues a multi-page PDF even when the phone is offline.
+Install the [server integration](#server-installation) first if you run the archive. A phone user needs the Paperless HTTPS address, a dedicated account token and access to the destination Nextcloud account. Verify the account online once before queuing scans offline. Finish any uploads from 1.2 or earlier before upgrading. Older outbox entries have no verified account ID and cannot be retried safely.
 
 ## Use on GrapheneOS
 
@@ -20,7 +20,7 @@ Install the [server integration](#server-installation) first if you run the arch
 
 - Queuing atomically transfers the draft into a private PDF outbox and removes DigitalReceipts's page images. After a matching Paperless consumption task succeeds, DigitalReceipts removes the queued PDF on its next check. Failure or a missing receipt keeps the PDF available for review. Open **History** to see the title, confirmation time and server for deliveries confirmed on this phone. Clear one entry or the entire list locally. On upgrade from 1.1, the last saved delivery title is carried forward. The main screen shows the configured server and the Paperless username verified with its token. The last verified username is available offline.
 - Paperless applies the dedicated routing tag and runs its ordinary OCR pipeline. The Nextcloud cron worker accepts only the configured owner, routing tag, and DigitalReceipts-generated original filename. Multi-version documents are held for review.
-- The exporter requires extracted text and a distinct Paperless archive, verifies its published checksum and size, saves it through Nextcloud Files, then reads it back and checks SHA-256. It records the Nextcloud file ID and rechecks the source revision before deleting the single Paperless document and purging that exact trash ID. A mismatch or missing archive leaves the source available. A completely blank or illegible scan can need review in Paperless.
+- The exporter requires extracted text and a distinct Paperless archive, verifies its published checksum and size, saves it through Nextcloud Files, then reads it back and checks SHA-256. It records the Nextcloud file ID. By default, Paperless keeps the source. Optional cleanup on the Docker host rechecks the file, source revision, and archive digest before removing that single document and purging its exact trash ID. A mismatch or missing archive leaves the source available. A completely blank or illegible scan can need review in Paperless.
 - Nextcloud keeps one PDF and a database search index. Paperless retains normal task history and its own service data. Existing documents, backups, and other users’ files are outside the mobile workflow. A device must reconnect to finish its local cleanup.
 - If a queued PDF shows a missing receipt, search Nextcloud and Paperless first. Use **Clear copy** if you find the delivered scan. Use **Retry upload** if delivery failed. Server-side holds appear in the Nextcloud log under the `scanpost` app ID.
 
@@ -35,15 +35,22 @@ docker exec -u www-data nextcloud-app php occ app:enable scanpost
 python3 server/provision.py NEXTCLOUD_USER https://paperless.example.com
 ```
 
-Existing dedicated accounts need the Paperless **UI settings → View** permission to display the username.
+The helper uses the `paperless` and `nextcloud-app` container names. It creates the routing tag and the dedicated `scanpost-mobile` account. Nextcloud stores the same token in a sensitive app setting for reading documents and tags. The phone can add scans and tags and read visible documents, tags, tasks, and account details. Neither client needs document deletion permission. Keep unrelated documents private in Paperless.
 
-The helper uses the `paperless` and `nextcloud-app` container names. It creates the non-admin service user and routing tag, stores its token as a sensitive Nextcloud app setting, and starts with source cleanup disabled. Run the DigitalReceipts cron job with an image-only disposable scan. After verifying the archived PDF through Nextcloud, enable cleanup.
+**Upgrading the server** — Pause optional cleanup and finish pending deliveries. Update the Nextcloud app files, then rerun the provisioning command with the same destination and server. Verify the address first. Provisioning replaces the dedicated account’s permissions, rotates its token on every run, and disables cleanup. Remove group memberships from this service account first. Pair the phone again using `sh server/show-phone-token.sh` privately on the Docker host. Updating the APK alone leaves the old permissions in place.
+
+### Optional source cleanup
+
+The Nextcloud cron job handles archiving. Automatic removal now requires a separate Docker-host job. Test with a disposable scan on an isolated installation before enabling deletion. Verify the PDF in Nextcloud and back up both the database and files. Enabling cleanup includes **all eligible pending receipts**, including older scans.
 
 ```sh
 docker exec -u www-data nextcloud-app php occ config:app:set scanpost cleanup --value=enabled
+python3 server/cleanup.py
 ```
 
-To suspend future Paperless deletions, set the same value to `disabled`. To display the pairing token privately on the Docker host, run `sh server/show-phone-token.sh`. Back up the Nextcloud database together with the files to preserve the search index and delivery receipts.
+The default run only reports verified IDs. Inspect them before scheduling `python3 /absolute/path/to/server/cleanup.py --apply` on the Docker host after archiving. This permanently removes verified originals from Paperless. Protect the script like any job with Docker access. To stop future removals, disable the host job and set the Nextcloud setting back to `disabled`. A missing file, changed revision, extra version, or failed verification requires manual review. A pre-existing trash entry is never purged by this job.
+
+Run the isolated server tests with `python3 -B -m unittest discover -s server`. They use synthetic receipts and require no containers.
 
 ## Android build
 

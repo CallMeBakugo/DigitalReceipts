@@ -236,7 +236,7 @@ public final class Main extends Activity {
         if (images.isEmpty()) return;
         if (Scans.pages(this).length + images.size() > 24) {
             if (request == 10) Capture.file(this).delete();
-            toast(new IOException("A scan holds up to 24 pages. Select fewer images."));
+            toast(new ScanError("A scan holds up to 24 pages. Select fewer images."));
             return;
         }
         Intent editor = new Intent(this, CropActivity.class);
@@ -250,7 +250,7 @@ public final class Main extends Activity {
         String server=Access.base(this);
         if(server.isEmpty()){connection();return;}
         long userId=prefs.getLong("userId",0);
-        if(userId<=0){toast(new IOException("Wait for account verification before sending. Your draft is safe."));return;}
+        if(userId<=0){toast(new ScanError("Wait for account verification before sending. Your draft is safe."));return;}
         String text=title.getText().toString().trim(),labels=tags.getText().toString().trim();
         String name=text.isEmpty()?"Scan "+new SimpleDateFormat("yyyy-MM-dd HH.mm",Locale.ROOT).format(new Date()):text;
         task(()->{Scans.enqueue(this,name,labels,server,userId);Delivery.kick(this);});
@@ -265,5 +265,5 @@ public final class Main extends Activity {
                 if(Scans.pages(this).length==0){title.setText("");tags.setText("");}
                 send.setText("Send to inbox");refreshPages();refreshOutbox();});}}).start();
     }
-    private void toast(Exception e){Toast.makeText(this,e.getMessage()==null?"Operation failed":e.getMessage(),Toast.LENGTH_LONG).show();}
+    private void toast(Exception e){Toast.makeText(this,ScanError.describe(e,"Operation failed. Check the connection and available storage."),Toast.LENGTH_LONG).show();}
 }

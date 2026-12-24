@@ -121,7 +121,7 @@ public final class CropActivity extends Activity {
                     reset.setEnabled(true);
                     add.setEnabled(true);
                 });
-            } catch (Exception e) { showError(e, false); }
+            } catch (Exception e) { showError(false); }
         });
     }
 
@@ -144,7 +144,7 @@ public final class CropActivity extends Activity {
                     editor.reset();
                     loadPage();
                 });
-            } catch (Exception e) { showError(e, true); }
+            } catch (Exception e) { showError(true); }
         });
     }
 
@@ -153,18 +153,18 @@ public final class CropActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
     }
 
-    private void showError(Exception error, boolean wasSaving) {
+    private void showError(boolean wasSaving) {
         runOnUiThread(() -> {
             if (closed()) return;
             endSave();
             AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Could not add page")
-                .setMessage(error.getLocalizedMessage()).setCancelable(false)
+                .setMessage(wasSaving ? "Could not save this page. Check available storage." : "Could not read this image. Check file access.").setCancelable(false)
                 .setNegativeButton("Return to draft", (d, w) -> finish())
                 .setPositiveButton("Retry", (d, w) -> { if (wasSaving) savePage(); else loadPage(); });
             if (index + 1 < sources.size()) dialog.setNeutralButton("Skip", (d, w) -> {
                 index++; editor.reset(); loadPage();
             });
-            dialog.show();
+            Main.showSecure(dialog.create());
         });
     }
 

@@ -41,7 +41,7 @@ public final class Delivery extends JobService {
                     Access a=new Access(c);
                     if(!a.matches(s)){
                         s.put("held",true).put("identityHold",true);
-                        throw new IOException(Access.userId(s.opt("userId"))<=0
+                        throw new ScanError(Access.userId(s.opt("userId"))<=0
                             ? "No verified account for this PDF. It cannot be uploaded."
                             : "Reconnect to the original server and account, then retry.");
                     }
@@ -73,7 +73,7 @@ public final class Delivery extends JobService {
                         s.put("attempt",System.currentTimeMillis()).put("message","Waiting for the server receipt.");Scans.write(file,s);
                         s.put("task",a.upload(new File(dir,"scan.pdf"),s,tags));s.put("message","Paperless is processing the PDF.");
                     }
-                }catch(Exception e){if(s.optBoolean("delivered")){pending=true;continue;}s.put("message",e.getMessage()==null?"Connection unavailable.":e.getMessage());}
+                }catch(Exception e){if(s.optBoolean("delivered")){pending=true;continue;}s.put("message",ScanError.describe(e,"Could not confirm delivery. Will retry automatically."));}
                 if(!s.optBoolean("delivered")){Scans.write(file,s);pending|=!s.optBoolean("held");}
             }catch(Exception e){pending=true;}
         }

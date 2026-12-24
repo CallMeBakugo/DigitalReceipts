@@ -22,7 +22,7 @@ final class Scans {
     }
     static void page(Context c, ImageDecoder.Source src, RectF crop, int index) throws Exception {
         if (pageFile(c,index).exists()) return;
-        if (pages(c).length >= 24) throw new IOException("A scan holds up to 24 pages.");
+        if (pages(c).length >= 24) throw new ScanError("A scan holds up to 24 pages.");
         Bitmap bitmap=ImageDecoder.decodeBitmap(src,(decoder,info,s)->{
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
             double longEdge = Math.max(w * (double)crop.width(), h * (double)crop.height());
@@ -44,7 +44,7 @@ final class Scans {
         try {
             try (FileOutputStream out = new FileOutputStream(pending)) {
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 89, out))
-                    throw new IOException("Could not save page");
+                    throw new ScanError("Could not save page");
                 out.getFD().sync();
             }
             Files.move(pending.toPath(), pageFile(c, index).toPath(), StandardCopyOption.ATOMIC_MOVE);
@@ -59,7 +59,7 @@ final class Scans {
     }
     static JSONObject read(File f)throws Exception{return new JSONObject(new String(new AtomicFile(f).readFully(),"UTF-8"));}
     static void remove(File f)throws IOException {
-        if(f.isDirectory()){File[] children=f.listFiles();if(children==null)throw new IOException("Cannot read local queue");for(File child:children)remove(child);}
+        if(f.isDirectory()){File[] children=f.listFiles();if(children==null)throw new ScanError("Cannot read local queue");for(File child:children)remove(child);}
         Files.deleteIfExists(f.toPath());
     }
     static void clearDraft(Context c)throws IOException{remove(draft(c));Files.deleteIfExists(Capture.file(c).toPath());}
@@ -68,24 +68,24 @@ final class Scans {
         if(!staging.tryLock())return;
         try{
             File[] stale=queue(c).listFiles(f->f.isDirectory()&&f.getName().matches("\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"));
-            if(stale==null)throw new IOException("Cannot read local queue");
+            if(stale==null)throw new ScanError("Cannot read local queue");
             for(File dir:stale)remove(dir);
         }finally{staging.unlock();}
     }
     static void enqueue(Context c,String title,String tags,String server,long userId)throws Exception {
-        if(server.isEmpty()||userId<=0)throw new IOException("Verify the connection first.");
-        if(!staging.tryLock())throw new IOException("A scan is already being queued.");
+        if(server.isEmpty()||userId<=0)throw new ScanError("Verify the connection first.");
+        if(!staging.tryLock())throw new ScanError("A scan is already being queued.");
         try{writeDraft(c,title,tags,server,userId);}finally{staging.unlock();}
     }
     private static void writeDraft(Context c,String title,String tags,String server,long userId)throws Exception {
-        File[] pages=pages(c);if(pages.length==0)throw new IOException("Add a page first.");
+        File[] pages=pages(c);if(pages.length==0)throw new ScanError("Add a page first.");
         String id=c.getSharedPreferences("draft",0).getString("id",null);
-        if(id==null){id=UUID.randomUUID().toString();if(!c.getSharedPreferences("draft",0).edit().putString("id",id).commit())throw new IOException("Could not save draft");}
+        if(id==null){id=UUID.randomUUID().toString();if(!c.getSharedPreferences("draft",0).edit().putString("id",id).commit())throw new ScanError("Could not save draft");}
         File ready=new File(queue(c),id), temp=new File(queue(c),"."+id);
         if(!ready.exists())try{
             temp.mkdirs(); File pdf=new File(temp,"scan.pdf");
             PdfPages.write(pages,pdf);
-            if(pdf.length()>64L*1024*1024)throw new IOException("This PDF exceeds 64 MiB. Use fewer pages.");
+            if(pdf.length()>64L*1024*1024)throw new ScanError("This PDF exceeds 64 MiB. Use fewer pages.");
             JSONObject state=new JSONObject().put("title",title).put("tags",tags).put("id",id).put("server",server).put("userId",userId);
             write(new File(temp,"state.json"),state);
             Files.move(temp.toPath(),ready.toPath(),StandardCopyOption.ATOMIC_MOVE);

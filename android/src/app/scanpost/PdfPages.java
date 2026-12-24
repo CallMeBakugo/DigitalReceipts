@@ -52,7 +52,7 @@ final class PdfPages {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(image.getPath(), bounds);
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Cannot read page dimensions.");
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new ScanError("Cannot read page dimensions.");
         double scale = 792.0 / Math.max(bounds.outWidth, bounds.outHeight);
         int w = Math.max(1, (int)Math.round(bounds.outWidth * scale));
         int h = Math.max(1, (int)Math.round(bounds.outHeight * scale));

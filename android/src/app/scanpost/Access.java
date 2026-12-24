@@ -25,22 +25,23 @@ final class Access {
         return store.getKey("scanpost-token",null);
     }
     static void save(Context c,String url,String token)throws Exception {
-        URI uri=new URI(url.trim());
+        URI uri;
+        try{uri=new URI(url.trim());}catch(URISyntaxException invalid){throw new ScanError("Enter the HTTPS address of Paperless.");}
         if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null)
-            throw new IOException("Enter the HTTPS address of Paperless.");
-        if(!token.trim().matches("[A-Za-z0-9._~-]{12,256}"))throw new IOException("Enter the DigitalReceipts account token.");
+            throw new ScanError("Enter the HTTPS address of Paperless.");
+        if(!token.trim().matches("[A-Za-z0-9._~-]{12,256}"))throw new ScanError("Enter the DigitalReceipts account token.");
         String base=url.trim().replaceAll("/+$","");
-        if(!base(c).isEmpty()&&!base(c).equals(base)&&Scans.queue(c).list().length!=0)throw new IOException("Finish pending uploads before changing servers.");
+        if(!base(c).isEmpty()&&!base(c).equals(base)&&Scans.queue(c).list().length!=0)throw new ScanError("Finish pending uploads before changing servers.");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
         if(!c.getSharedPreferences("connection",0).edit().putString("base",base)
           .remove("userId").remove("username").remove("serverTitle").putString("iv",Base64.encodeToString(cipher.getIV(),2)).putString("secret",Base64.encodeToString(cipher.doFinal(token.trim().getBytes("UTF-8")),2)).commit())
-            throw new IOException("Could not save the connection.");
+            throw new ScanError("Could not save the connection.");
     }
     private final String base,token;
     Access(Context c)throws Exception{
         // Read the server and encrypted credential from the same pairing.
         Map<String,?> p=c.getSharedPreferences("connection",0).getAll();
-        base=(String)p.get("base");if(base==null||base.isEmpty())throw new IOException("Connect to Paperless first.");
+        base=(String)p.get("base");if(base==null||base.isEmpty())throw new ScanError("Connect to Paperless first.");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode((String)p.get("iv"),2)));
         token=new String(cipher.doFinal(Base64.decode((String)p.get("secret"),2)),"UTF-8");
     }
@@ -67,7 +68,7 @@ final class Access {
     }
     static String response(HttpURLConnection c)throws Exception{
         int code=c.getResponseCode();
-        if(code<200||code>299)throw new IOException("Paperless returned HTTP "+code+(code==401||code==403?". Check the DigitalReceipts token.":"."));
+        if(code<200||code>299)throw new ScanError("Paperless returned HTTP "+code+(code==401||code==403?". Check the DigitalReceipts token.":"."));
         try(InputStream in=c.getInputStream()){return new String(in.readAllBytes(),"UTF-8");}
     }
     JSONObject get(String path)throws Exception{
@@ -83,7 +84,7 @@ final class Access {
             }
             if(list.isNull("next"))break;
         }
-        if(!visible.containsKey(MARKER))throw new IOException("The routing tag \"Scanpost Inbox\" is missing. Check the paired account.");
+        if(!visible.containsKey(MARKER))throw new ScanError("The routing tag \"Scanpost Inbox\" is missing. Check the paired account.");
         Set<Integer> ids=new LinkedHashSet<>();ids.add(visible.get(MARKER));
         for(String name:names.split(",")){
             name=name.trim();if(name.isEmpty())continue;

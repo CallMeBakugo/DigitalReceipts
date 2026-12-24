@@ -33,8 +33,14 @@ public final class Delivery extends JobService {
                 JSONObject s=Scans.read(file);if(s.optBoolean("held"))continue;
                 try{
                     if(s.optBoolean("delivered")){History.finishDelivery(c,dir,s);continue;}
-                    if(!s.getString("server").equals(Access.base(c)))throw new IOException("Reconnect to the original server.");
-                    Access a=new Access(c);String filename="scanpost-"+s.getString("id")+".pdf";
+                    Access a=new Access(c);
+                    if(!a.matches(s)){
+                        s.put("held",true).put("identityHold",true);
+                        throw new IOException(Access.userId(s.opt("userId"))<=0
+                            ? "No verified account for this PDF. It cannot be uploaded."
+                            : "Reconnect to the original server and account, then retry.");
+                    }
+                    String filename="scanpost-"+s.getString("id")+".pdf";
                     if(s.has("attempt")){
                         String task=s.optString("task","");
                         JSONObject list=a.get("tasks/?"+(task.isEmpty()?"name="+filename:"task_id="+task));
@@ -58,8 +64,7 @@ public final class Delivery extends JobService {
                             s.put("held",true).put("message","Upload receipt is missing. Check Paperless and Nextcloud before retrying.");
                         }
                     }else{
-                        List<Integer> tags=new ArrayList<>();tags.add(a.tag(Access.MARKER,false));
-                        for(String name:s.getString("tags").split(",")){name=name.trim();if(!name.isEmpty()&&!name.equalsIgnoreCase(Access.MARKER))tags.add(a.tag(name,true));}
+                        List<Integer> tags=a.tags(s.getString("tags"));
                         s.put("attempt",System.currentTimeMillis()).put("message","Waiting for the server receipt.");Scans.write(file,s);
                         s.put("task",a.upload(new File(dir,"scan.pdf"),s,tags));s.put("message","Paperless is processing the PDF.");
                     }
@@ -70,7 +75,10 @@ public final class Delivery extends JobService {
         signal(c);return pending;
     }
     static void retry(Context c,File dir){WORK.execute(()->{
-        try{File f=new File(dir,"state.json");JSONObject s=Scans.read(f);s.remove("attempt");s.remove("task");s.remove("held");Scans.write(f,s);kick(c);}
+        try{File f=new File(dir,"state.json");JSONObject s=Scans.read(f);
+            // Rechecking identity must not turn a receipt lookup into a second upload.
+            if(!s.optBoolean("identityHold")){s.remove("attempt");s.remove("task");}
+            s.remove("identityHold");s.remove("held");Scans.write(f,s);kick(c);}
         catch(Exception ignored){signal(c);}
     });}
 }

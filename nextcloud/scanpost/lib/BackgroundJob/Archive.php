@@ -22,13 +22,18 @@ final class Archive extends TimedJob {
     public function sweep(): void {
         // Drop text for permanently removed files, including children of removed folders.
         $q = $this->db->getQueryBuilder();
-        $missing = $q->select('a.scan')->from('scanpost_archive','a')
+        $missing = $q->select('a.scan','a.done')->from('scanpost_archive','a')
             ->leftJoin('a','filecache','f',$q->expr()->eq('a.fileid','f.fileid'))
-            ->where($q->expr()->isNull('f.fileid'))->andWhere($q->expr()->eq('a.done',$q->createNamedParameter(1)))
+            ->where($q->expr()->isNull('f.fileid'))
+            ->andWhere($q->expr()->orX($q->expr()->eq('a.done',$q->createNamedParameter(1)),
+                                       $q->expr()->neq('a.searchtext',$q->createNamedParameter(''))))
             ->setMaxResults(100)->executeQuery()->fetchAll();
         foreach ($missing as $item) {
             $drop = $this->db->getQueryBuilder();
-            $drop->delete('scanpost_archive')->where($drop->expr()->eq('scan',$drop->createNamedParameter($item['scan'])))->executeStatement();
+            // Pending receipts must survive to prevent re-export and require file verification before cleanup.
+            if ((int)$item['done'] === 1) $drop->delete('scanpost_archive');
+            else $drop->update('scanpost_archive')->set('searchtext',$drop->createNamedParameter(''));
+            $drop->where($drop->expr()->eq('scan',$drop->createNamedParameter($item['scan'])))->executeStatement();
         }
         $marker = (int)$this->api->setting('marker');
         $ids = [];

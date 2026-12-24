@@ -28,6 +28,7 @@ public final class Main extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        try{Scans.cleanStaging(this);}catch(IOException e){toast(e);}
         String id=getSharedPreferences("draft",0).getString("id","");
         if(!id.isEmpty()&&new File(Scans.queue(this),id).isDirectory()){
             try{Scans.finishDraft(this);}catch(Exception e){toast(e);}
@@ -105,7 +106,7 @@ public final class Main extends Activity {
             ImageView preview=new ImageView(this);BitmapFactory.Options opt=new BitmapFactory.Options();opt.inSampleSize=16;
             preview.setImageBitmap(BitmapFactory.decodeFile(f.getPath(),opt));preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
             row.addView(preview,new LinearLayout.LayoutParams(dp(54),dp(60)));row.addView(label("Page "+(++n),15,INK),new LinearLayout.LayoutParams(0,dp(48),1));
-            preview.setOnClickListener(v->{ImageView full=new ImageView(this);BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;full.setImageBitmap(BitmapFactory.decodeFile(f.getPath(),o));full.setAdjustViewBounds(true);new AlertDialog.Builder(this).setView(full).setPositiveButton("Done",null).show();});
+            preview.setOnClickListener(v->{ImageView full=new ImageView(this);BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;full.setImageBitmap(BitmapFactory.decodeFile(f.getPath(),o));full.setAdjustViewBounds(true);showSecure(new AlertDialog.Builder(this).setView(full).setPositiveButton("Done",null).create());});
             row.addView(button("Remove",false,v->{if(busy)return;new AlertDialog.Builder(this).setMessage("Remove this page from the draft?").setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{if(f.delete())refreshPages();}).show();}),new LinearLayout.LayoutParams(-2,dp(44)));
         }
     }
@@ -150,6 +151,7 @@ public final class Main extends Activity {
         showIdentity(prefs);
         new Thread(() -> {
             String username = null, serverTitle = "", message = "Server unavailable";
+            long id = 0;
             boolean rejected = false;
             try {
                 java.net.HttpURLConnection request = new Access(this).open("ui_settings/", "GET");
@@ -160,8 +162,13 @@ public final class Main extends Activity {
                         message = status == 401 ? "Token rejected" : "Account details permission required";
                     } else {
                         JSONObject data = new JSONObject(Access.response(request));
-                        String verified = data.getJSONObject("user").getString("username");
-                        if (verified.trim().isEmpty()) throw new IOException("Missing account");
+                        JSONObject account = data.getJSONObject("user");
+                        id = Access.userId(account.opt("id"));
+                        String verified = account.getString("username");
+                        if (id <= 0 || verified.trim().isEmpty()) {
+                            rejected = true;
+                            throw new IOException("Missing account");
+                        }
                         JSONObject settings = data.optJSONObject("settings");
                         if (settings != null && !settings.isNull("app_title")) serverTitle = settings.getString("app_title");
                         username = verified;
@@ -169,13 +176,14 @@ public final class Main extends Activity {
                     }
                 } finally { request.disconnect(); }
             } catch (Exception ignored) { /* Retain the last verified name for an unreachable server. */ }
+            final long userId = id;
             final String user = username, title = serverTitle, status = message;
             final boolean clear = rejected;
             runOnUiThread(() -> {
                 if (isDestroyed() || !pairing.equals(prefs.getString("iv", ""))) return;
                 checkingIdentity = "";
-                if (user != null) prefs.edit().putString("username", user).putString("serverTitle", title).apply();
-                else if (clear) prefs.edit().remove("username").remove("serverTitle").apply();
+                if (user != null) prefs.edit().putLong("userId", userId).putString("username", user).putString("serverTitle", title).apply();
+                else if (clear) prefs.edit().remove("userId").remove("username").remove("serverTitle").apply();
                 identityStatus = status;
                 nextIdentityCheck = SystemClock.elapsedRealtime() + (user == null ? 30000 : 600000);
                 showIdentity(prefs);
@@ -183,12 +191,17 @@ public final class Main extends Activity {
         }).start();
     }
 
+    static void showSecure(AlertDialog dialog){
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
     private void connection(){
         LinearLayout box=column();box.setPadding(dp(20),dp(12),dp(20),0);
         box.addView(label("Paperless server",14,MUTED));EditText url=input("https://paperless.example.com",Access.base(this));url.setInputType(17);box.addView(url);
         gap(box,12);box.addView(label("DigitalReceipts API token",14,MUTED));EditText token=input("Paste token","");token.setInputType(129);box.addView(token);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Connection").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
-        dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{try{Access.save(this,url.getText().toString(),token.getText().toString());dialog.dismiss();nextIdentityCheck=0;refreshIdentity();Delivery.kick(this);}catch(Exception e){toast(e);}}));dialog.show();
+        dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{try{Access.save(this,url.getText().toString(),token.getText().toString());dialog.dismiss();nextIdentityCheck=0;refreshIdentity();Delivery.kick(this);}catch(Exception e){toast(e);}}));showSecure(dialog);
     }
     private void camera(){
         if(busy)return;
@@ -229,10 +242,15 @@ public final class Main extends Activity {
         startActivityForResult(editor, request == 10 ? 12 : 13);
     }
     private void submit(){
-        if(busy)return;if(Access.base(this).isEmpty()){connection();return;}
+        if(busy)return;
+        SharedPreferences prefs=getSharedPreferences("connection",0);
+        String server=Access.base(this);
+        if(server.isEmpty()){connection();return;}
+        long userId=prefs.getLong("userId",0);
+        if(userId<=0){toast(new IOException("Wait for account verification before sending. Your draft is safe."));return;}
         String text=title.getText().toString().trim(),labels=tags.getText().toString().trim();
         String name=text.isEmpty()?"Scan "+new SimpleDateFormat("yyyy-MM-dd HH.mm",Locale.ROOT).format(new Date()):text;
-        task(()->{Scans.enqueue(this,name,labels);Delivery.kick(this);});
+        task(()->{Scans.enqueue(this,name,labels,server,userId);Delivery.kick(this);});
     }
     interface Work{void run()throws Exception;}
     private void task(Work w){

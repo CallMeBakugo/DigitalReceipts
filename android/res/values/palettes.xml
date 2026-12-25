@@ -1,0 +1,64 @@
+<resources>
+    <color name="hackerman_background">#0B0C16</color>
+    <color name="hackerman_foreground">#ddf7ff</color>
+    <color name="hackerman_secondary_text">#b5c5db</color>
+    <color name="hackerman_accent">#82FB9C</color>
+    <color name="hackerman_on_accent">@color/hackerman_background</color>
+    <color name="hackerman_button">#1f253a</color>
+    <color name="hackerman_surface">#151828</color>
+    <color name="hackerman_border">#2d3450</color>
+    <color name="hackerman_canvas">#06060c</color>
+    <color name="hackerman_error">#50f872</color>
+
+    <color name="green_background">#f8f7f1</color>
+    <color name="green_foreground">#193b34</color>
+    <color name="green_secondary_text">#52665c</color>
+    <color name="green_accent">#205846</color>
+    <color name="green_on_accent">#ffffff</color>
+    <color name="green_button">#e5ecdf</color>
+    <color name="green_surface">#fefefa</color>
+    <color name="green_border">#c7cfc1</color>
+    <color name="green_canvas">#17201c</color>
+    <color name="green_scrim">#99000000</color>
+
+    <color name="catppuccin_background">#1e1e2e</color>
+    <color name="catppuccin_foreground">#cdd6f4</color>
+    <color name="catppuccin_secondary_text">#bac2de</color>
+    <color name="catppuccin_accent">#89b4fa</color>
+    <color name="catppuccin_on_accent">@color/catppuccin_background</color>
+    <color name="catppuccin_button">#45475a</color>
+    <color name="catppuccin_surface">#313244</color>
+    <color name="catppuccin_border">#585b70</color>
+    <color name="catppuccin_canvas">#101019</color>
+    <color name="catppuccin_error">#f38ba8</color>
+
+    <!-- The original Material Light defaults are part of Green. -->
+    <style name="green" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+
+    <style name="ReceiptDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">?android:attr/colorBackgroundFloating</item>
+        <item name="android:colorPrimaryDark">?android:attr/colorBackground</item>
+        <item name="android:navigationBarColor">?android:attr/colorBackground</item>
+        <item name="android:textColorAlertDialogListItem">?android:attr/textColorPrimary</item>
+        <item name="android:textColorHint">?android:attr/textColorSecondary</item>
+        <item name="android:textColorHighlight">?android:attr/colorButtonNormal</item>
+    </style>
+    <style name="hackerman" parent="ReceiptDark">
+        <item name="android:colorBackground">@color/hackerman_background</item>
+        <item name="android:colorForeground">@color/hackerman_foreground</item>
+        <item name="android:textColorSecondary">@color/hackerman_secondary_text</item>
+        <item name="android:colorAccent">@color/hackerman_accent</item>
+        <item name="android:colorButtonNormal">@color/hackerman_button</item>
+        <item name="android:colorBackgroundFloating">@color/hackerman_surface</item>
+        <item name="android:colorError">@color/hackerman_error</item>
+    </style>
+    <style name="catppuccin" parent="ReceiptDark">
+        <item name="android:colorBackground">@color/catppuccin_background</item>
+        <item name="android:colorForeground">@color/catppuccin_foreground</item>
+        <item name="android:textColorSecondary">@color/catppuccin_secondary_text</item>
+        <item name="android:colorAccent">@color/catppuccin_accent</item>
+        <item name="android:colorButtonNormal">@color/catppuccin_button</item>
+        <item name="android:colorBackgroundFloating">@color/catppuccin_surface</item>
+        <item name="android:colorError">@color/catppuccin_error</item>
+    </style>
+</resources>

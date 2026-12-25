@@ -10,6 +10,7 @@ import android.view.View;
 
 /** The selection is relative to the oriented image, independent of preview size or rotation. */
 final class CropView extends View {
+    private final Palette palette;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF image = new RectF(), frame = new RectF(), selection;
     private final float density;
@@ -18,11 +19,12 @@ final class CropView extends View {
     private boolean moving;
     private float lastX, lastY;
 
-    CropView(Context context, RectF selection) {
+    CropView(Context context, RectF selection, Palette palette) {
         super(context);
+        this.palette = palette;
         this.selection = selection;
         density = getResources().getDisplayMetrics().density;
-        setBackgroundColor(0xff17201c);
+        setBackgroundColor(palette.canvas);
         setContentDescription("Crop area");
     }
 
@@ -48,23 +50,23 @@ final class CropView extends View {
         frame.set(image.left + selection.left * w, image.top + selection.top * h,
                   image.left + selection.right * w, image.top + selection.bottom * h);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xffffffff);
+        paint.setAlpha(255);
         canvas.drawBitmap(preview, null, image, paint);
-        paint.setColor(0x99000000);
+        paint.setColor(palette.scrim);
         canvas.drawRect(image.left, image.top, image.right, frame.top, paint);
         canvas.drawRect(image.left, frame.bottom, image.right, image.bottom, paint);
         canvas.drawRect(image.left, frame.top, frame.left, frame.bottom, paint);
         canvas.drawRect(frame.right, frame.top, image.right, frame.bottom, paint);
-        paint.setColor(0xffffffff);
+        paint.setColor(palette.frame);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2 * density);
         canvas.drawRect(frame, paint);
         paint.setStyle(Paint.Style.FILL);
         for (float x : new float[]{frame.left, frame.right}) {
             for (float y : new float[]{frame.top, frame.bottom}) {
-                paint.setColor(0xff205846);
+                paint.setColor(palette.handle);
                 canvas.drawCircle(x, y, 7 * density, paint);
-                paint.setColor(0xffffffff);
+                paint.setColor(palette.frame);
                 canvas.drawCircle(x, y, 4 * density, paint);
             }
         }

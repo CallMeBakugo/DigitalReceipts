@@ -15,7 +15,7 @@ import java.util.*;
 import org.json.*;
 
 public final class Main extends Activity {
-    static final int INK=0xff193b34, PAPER=0xfff8f7f1, GREEN=0xff205846, MUTED=0xff52665c;
+    private Palette palette;
     private LinearLayout body, pageList, outbox;
     private TextView count, serverLabel, accountLabel;
     private long nextIdentityCheck;
@@ -26,6 +26,7 @@ public final class Main extends Activity {
     private final BroadcastReceiver updates=new BroadcastReceiver(){public void onReceive(Context c,Intent i){refreshOutbox();}};
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     @Override public void onCreate(Bundle state){
+        palette = Palette.apply(this);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         try{Scans.cleanStaging(this);}catch(IOException e){toast(e);}
@@ -53,8 +54,8 @@ public final class Main extends Activity {
     private void gap(LinearLayout l,int h){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
     private GradientDrawable bg(int color,int edge){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(12));if(edge!=0)d.setStroke(dp(1),edge);return d;}
     private Button button(String text,boolean primary,View.OnClickListener click){
-        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(primary?0xffffffff:INK);
-        b.setBackground(bg(primary?GREEN:0xffe5ecdf,0));b.setPadding(dp(14),0,dp(14),0);b.setOnClickListener(click);return b;
+        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(primary?palette.onAccent:palette.foreground);
+        b.setBackground(bg(primary?palette.accent:palette.button,0));b.setPadding(dp(14),0,dp(14),0);b.setOnClickListener(click);return b;
     }
     private void buttons(LinearLayout parent,Button first,Button second){
         LinearLayout row=new LinearLayout(this);parent.addView(row);
@@ -62,8 +63,8 @@ public final class Main extends Activity {
         row.addView(second,new LinearLayout.LayoutParams(0,dp(48),1));
     }
     private EditText input(String hint,String value){
-        EditText e=new EditText(this);e.setHint(hint);e.setSingleLine();e.setTextSize(16);e.setTextColor(INK);
-        e.setText(value);e.setPadding(dp(12),0,dp(12),0);e.setMinHeight(dp(48));e.setBackground(bg(0xfffefefa,0xffc7cfc1));return e;
+        EditText e=new EditText(this);e.setHint(hint);e.setSingleLine();e.setTextSize(16);e.setTextColor(palette.foreground);
+        e.setText(value);e.setPadding(dp(12),0,dp(12),0);e.setMinHeight(dp(48));e.setBackground(bg(palette.surface,palette.border));return e;
     }
     private void bind(EditText e,String key,int limit){
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
@@ -72,28 +73,29 @@ public final class Main extends Activity {
           public void afterTextChanged(Editable s){}});
     }
     private void build(){
-        ScrollView sc=new ScrollView(this);sc.setBackgroundColor(PAPER);sc.setFillViewport(true);
+        ScrollView sc=new ScrollView(this);sc.setBackgroundColor(palette.background);sc.setFillViewport(true);
         sc.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets b=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,b.bottom);return in;});
         body=column();body.setFocusableInTouchMode(true);body.setPadding(dp(20),dp(16),dp(20),dp(36));sc.addView(body);setContentView(sc);
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);body.addView(head);
-        TextView brand=label(getTitle().toString(),30,INK);
+        TextView brand=label(getTitle().toString(),30,palette.foreground);
         brand.setTypeface(Typeface.SERIF,Typeface.BOLD);
         brand.setMaxLines(1);
         brand.setAutoSizeTextTypeUniformWithConfiguration(14,30,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         head.addView(brand,new LinearLayout.LayoutParams(0,dp(54),1));
-        serverLabel = label("", 15, INK);
+        head.addView(button("Theme", false, v -> chooseTheme()));
+        serverLabel = label("", 15, palette.foreground);
         body.addView(serverLabel);
-        accountLabel = label("", 15, MUTED);
+        accountLabel = label("", 15, palette.secondaryText);
         body.addView(accountLabel);
         gap(body, 8);
         buttons(body, button("Connection", false, v -> connection()),
             button("History", false, v -> startActivity(new Intent(this, HistoryActivity.class))));
-        gap(body,20);TextView heading=label("New scan",22,INK);body.addView(heading);gap(body,8);
+        gap(body,20);TextView heading=label("New scan",22,palette.foreground);body.addView(heading);gap(body,8);
         buttons(body,button("Scan a page",true,v->camera()),button("Add images",false,v->pick()));
-        gap(body,15);count=label("",14,MUTED);body.addView(count);pageList=column();body.addView(pageList);
-        gap(body,14);body.addView(label("Document title",14,MUTED));gap(body,5);
+        gap(body,15);count=label("",14,palette.secondaryText);body.addView(count);pageList=column();body.addView(pageList);
+        gap(body,14);body.addView(label("Document title",14,palette.secondaryText));gap(body,5);
         SharedPreferences p=getSharedPreferences("draft",0);title=input("Untitled scan",p.getString("title",""));body.addView(title);bind(title,"title",100);
-        gap(body,12);body.addView(label("Tags",14,MUTED));gap(body,5);tags=input("e.g. receipts, home",p.getString("tags",""));body.addView(tags);bind(tags,"tags",200);
+        gap(body,12);body.addView(label("Tags",14,palette.secondaryText));gap(body,5);tags=input("e.g. receipts, home",p.getString("tags",""));body.addView(tags);bind(tags,"tags",200);
         gap(body,16);send=button("Send to inbox",true,v->submit());body.addView(send,new LinearLayout.LayoutParams(-1,dp(52)));
         gap(body,20);outbox=column();body.addView(outbox);refreshPages();refreshOutbox();
     }
@@ -105,16 +107,16 @@ public final class Main extends Activity {
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);pageList.addView(row);
             ImageView preview=new ImageView(this);BitmapFactory.Options opt=new BitmapFactory.Options();opt.inSampleSize=16;
             preview.setImageBitmap(BitmapFactory.decodeFile(f.getPath(),opt));preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            row.addView(preview,new LinearLayout.LayoutParams(dp(54),dp(60)));row.addView(label("Page "+(++n),15,INK),new LinearLayout.LayoutParams(0,dp(48),1));
+            row.addView(preview,new LinearLayout.LayoutParams(dp(54),dp(60)));row.addView(label("Page "+(++n),15,palette.foreground),new LinearLayout.LayoutParams(0,dp(48),1));
             preview.setOnClickListener(v->{ImageView full=new ImageView(this);BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;full.setImageBitmap(BitmapFactory.decodeFile(f.getPath(),o));full.setAdjustViewBounds(true);showSecure(new AlertDialog.Builder(this).setView(full).setPositiveButton("Done",null).create());});
             row.addView(button("Remove",false,v->{if(busy)return;new AlertDialog.Builder(this).setMessage("Remove this page from the draft?").setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{if(f.delete())refreshPages();}).show();}),new LinearLayout.LayoutParams(-2,dp(44)));
         }
     }
     private void refreshOutbox(){
         if(outbox==null)return;outbox.removeAllViews();File[] dirs=Scans.queue(this).listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
-        if(dirs!=null&&dirs.length>0){outbox.addView(label("Outbox",21,INK));
+        if(dirs!=null&&dirs.length>0){outbox.addView(label("Outbox",21,palette.foreground));
             for(File dir:dirs){try{JSONObject s=Scans.read(new File(dir,"state.json"));gap(outbox,8);
-                outbox.addView(label(s.getString("title"),16,INK));outbox.addView(label(s.optString("message","Queued for upload"),14,MUTED));
+                outbox.addView(label(s.getString("title"),16,palette.foreground));outbox.addView(label(s.optString("message","Queued for upload"),14,palette.secondaryText));
                 if(s.optBoolean("held")){buttons(outbox,button("Retry upload",false,v->new AlertDialog.Builder(this).setMessage("Retry this PDF after checking that it is missing from Nextcloud and Paperless?").setNegativeButton("Cancel",null).setPositiveButton("Retry",(d,w)->Delivery.retry(this,dir)).show()),
                     button("Clear copy",false,v->new AlertDialog.Builder(this).setMessage("Permanently remove this queued PDF from this phone?").setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{try{Scans.remove(dir);refreshOutbox();}catch(Exception e){toast(e);}}).show()));}
             }catch(Exception ignored){}}
@@ -199,10 +201,33 @@ public final class Main extends Activity {
         dialog.show();
     }
 
+    private void chooseTheme() {
+        Palette.Theme[] themes = Palette.Theme.values();
+        String[] labels = new String[themes.length];
+        for (int i = 0; i < themes.length; i++) labels[i] = themes[i].label;
+        showSecure(new AlertDialog.Builder(this).setTitle("Theme")
+            .setSingleChoiceItems(labels, palette.theme.ordinal(), (dialog, which) -> {
+                dialog.dismiss();
+                if (themes[which] == palette.theme) return;
+                themes[which].save(this);
+                palette = Palette.apply(this);
+                // Before edge-to-edge, the existing window keeps its original bar colors.
+                if (Build.VERSION.SDK_INT < 35) {
+                    android.content.res.TypedArray bars = obtainStyledAttributes(
+                        new int[]{android.R.attr.statusBarColor, android.R.attr.navigationBarColor});
+                    getWindow().setStatusBarColor(bars.getColor(0, palette.background));
+                    getWindow().setNavigationBarColor(bars.getColor(1, palette.background));
+                    bars.recycle();
+                }
+                build();
+                showIdentity(getSharedPreferences("connection", 0));
+            }).setNegativeButton("Cancel", null).create());
+    }
+
     private void connection(){
         LinearLayout box=column();box.setPadding(dp(20),dp(12),dp(20),0);
-        box.addView(label("Paperless server",14,MUTED));EditText url=input("https://paperless.example.com",Access.base(this));url.setInputType(17);box.addView(url);
-        gap(box,12);box.addView(label("DigitalReceipts API token",14,MUTED));EditText token=input("Paste token","");token.setInputType(129);box.addView(token);
+        box.addView(label("Paperless server",14,palette.secondaryText));EditText url=input("https://paperless.example.com",Access.base(this));url.setInputType(17);box.addView(url);
+        gap(box,12);box.addView(label("DigitalReceipts API token",14,palette.secondaryText));EditText token=input("Paste token","");token.setInputType(129);box.addView(token);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Connection").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
         dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{try{Access.save(this,url.getText().toString(),token.getText().toString());dialog.dismiss();nextIdentityCheck=0;refreshIdentity();Delivery.kick(this);}catch(Exception e){toast(e);}}));showSecure(dialog);
     }

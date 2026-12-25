@@ -30,6 +30,7 @@ public final class CropActivity extends Activity {
     private boolean saving;
 
     @Override public void onCreate(Bundle state) {
+        Palette palette = Palette.apply(this);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         sources = getIntent().getParcelableArrayListExtra(IMAGES, Uri.class);
@@ -43,24 +44,24 @@ public final class CropActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Main.PAPER);
+        root.setBackgroundColor(palette.background);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
         heading = new TextView(this);
-        heading.setTextColor(Main.INK);
+        heading.setTextColor(palette.foreground);
         heading.setTextSize(22);
         int pad = Math.round(12 * getResources().getDisplayMetrics().density);
         heading.setPadding(pad, pad, pad, 0);
         root.addView(heading);
         TextView hint = new TextView(this);
         hint.setText("Drag the edges or corners around the receipt.");
-        hint.setTextColor(Main.MUTED);
+        hint.setTextColor(palette.secondaryText);
         hint.setPadding(pad, 0, pad, pad);
         root.addView(hint);
-        editor = new CropView(this, selection);
+        editor = new CropView(this, selection, palette);
         root.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.END);

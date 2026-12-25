@@ -26,11 +26,12 @@ public final class HistoryActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state) {
+        Palette palette = Palette.apply(this);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Main.PAPER);
+        root.setBackgroundColor(palette.background);
         int pad = Math.round(16 * getResources().getDisplayMetrics().density);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -45,7 +46,7 @@ public final class HistoryActivity extends Activity {
         header.addView(back);
         TextView title = new TextView(this);
         title.setText("History");
-        title.setTextColor(Main.INK);
+        title.setTextColor(palette.foreground);
         title.setTextSize(24);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         clearAll = button("Clear all");
@@ -73,7 +74,7 @@ public final class HistoryActivity extends Activity {
                 TextView name = new TextView(HistoryActivity.this);
                 name.setText(entry.title);
                 name.setTextSize(18);
-                name.setTextColor(Main.INK);
+                name.setTextColor(palette.foreground);
                 text.addView(name);
                 String date = entry.time == 0 ? "Earlier delivery" : DateFormat.getDateTimeInstance().format(new Date(entry.time));
                 TextView detail = new TextView(HistoryActivity.this);
